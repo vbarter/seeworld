@@ -46,14 +46,14 @@ body {
 
 .content-place {
     margin-top: 6px;
-    font-size: 13px;
+    font-size: clamp(10px, 2.6vw, 13px);
     font-weight: 500;
 }
 
 .content-title-1,
 .content-title-2 {
     font-weight: 600;
-    font-size: 20px;
+    font-size: clamp(13px, 3.4vw, 20px);
     font-family: var(--font-oswald), "Oswald", sans-serif;
 }
 
@@ -67,18 +67,20 @@ body {
 .details {
     z-index: 22;
     position: absolute;
-    top: 240px;
-    left: 60px;
+    top: clamp(60px, 8vh, 240px);
+    left: clamp(20px, 5vw, 60px);
+    width: min(500px, calc(100vw - 40px));
+    max-width: calc(100vw - 40px);
 }
 
 .details .place-box {
-    height: 46px;
+    height: clamp(36px, 7vw, 46px);
     overflow: hidden;
 }
 
 .details .place-box .text {
     padding-top: 16px;
-    font-size: 20px;
+    font-size: clamp(14px, 3.5vw, 20px);
     position: relative;
 }
 
@@ -96,7 +98,7 @@ body {
 .details .title-1,
 .details .title-2 {
     font-weight: 600;
-    font-size: 72px;
+    font-size: clamp(28px, 8vw, 72px);
     font-family: var(--font-oswald), "Oswald", sans-serif;
     line-height: 1;
 }
@@ -104,13 +106,61 @@ body {
 .details .title-box-1,
 .details .title-box-2 {
     margin-top: 2px;
-    height: 100px;
+    height: clamp(40px, 9vw, 100px);
     overflow: hidden;
 }
 
-.details > .desc {
+.details > .desc-wrapper {
     margin-top: 16px;
-    width: 500px;
+    width: 100%;
+}
+
+.details .desc {
+    font-size: clamp(13px, 3.2vw, 16px);
+    line-height: 1.5;
+    color: var(--text-color);
+}
+
+.details .desc-toggle {
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--primary-color);
+    background: transparent;
+    border: 0;
+    padding: 6px 0;
+    cursor: pointer;
+    font-weight: 600;
+    font-family: inherit;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.details .desc-toggle:hover {
+    opacity: 0.85;
+}
+
+@media (max-width: 767px) {
+    .details .desc.is-collapsed {
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .details .desc.is-expanded {
+        max-height: 60vh;
+        overflow-y: auto;
+        padding: 12px;
+        margin: 0 -12px;
+        background: rgba(0, 0, 0, 0.45);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        border-radius: 8px;
+    }
+}
+
+@media (min-width: 768px) {
+    .details .desc-toggle {
+        display: none;
+    }
 }
 
 .indicator {
@@ -128,12 +178,13 @@ body {
     left: 0px;
     top: 0px;
     display: inline-flex;
+    align-items: center;
 }
 
 .pagination > .arrow {
     z-index: 60;
-    width: 50px;
-    height: 50px;
+    width: clamp(40px, 8vw, 50px);
+    height: clamp(40px, 8vw, 50px);
     border-radius: 999px;
     border: 2px solid #ffffff55;
     display: grid;
@@ -141,32 +192,32 @@ body {
 }
 
 .pagination > .arrow:nth-child(2) {
-    margin-left: 20px;
+    margin-left: clamp(10px, 2vw, 20px);
 }
 
 .pagination > .arrow svg {
-    width: 24px;
-    height: 24px;
+    width: clamp(18px, 4vw, 24px);
+    height: clamp(18px, 4vw, 24px);
     stroke-width: 2;
     color: #ffffff99;
 }
 
 .pagination .progress-sub-container {
-    margin-left: 24px;
+    margin-left: clamp(12px, 3vw, 24px);
     z-index: 60;
-    width: 500px;
     height: 50px;
     display: flex;
     align-items: center;
 }
 
 .pagination .progress-sub-background {
-    width: 500px;
+    /* width set by GSAP from layout config */
     height: 3px;
     background-color: #ffffff33;
 }
 
 .pagination .progress-sub-foreground {
+    /* width set by GSAP from layout config */
     height: 3px;
     background-color: var(--primary-color);
 }
@@ -188,7 +239,7 @@ body {
     left: 0;
     display: grid;
     place-items: center;
-    font-size: 32px;
+    font-size: clamp(22px, 5vw, 32px);
     font-weight: bold;
 }
 

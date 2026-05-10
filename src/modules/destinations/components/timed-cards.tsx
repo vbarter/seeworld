@@ -1,15 +1,155 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Destination } from "../models/destination.model";
 
 type Props = {
     items: Destination[];
 };
 
+type LayoutConfig = {
+    cardWidth: number;
+    cardHeight: number;
+    gap: number;
+    numberSize: number;
+    visibleCount: number;
+    offsetLeft: number;
+    offsetTop: number;
+    paginationLeft: number;
+    paginationTop: number;
+    progressBarWidth: number;
+    isMobile: boolean;
+};
+
+function getLayoutConfig(w: number, h: number): LayoutConfig {
+    let cardWidth: number;
+    let cardHeight: number;
+    let gap: number;
+    let visibleCount: number;
+    let bottomPadding: number;
+    let rightPadding: number;
+    let paginationGap: number;
+
+    if (w >= 1280) {
+        cardWidth = 200;
+        cardHeight = 300;
+        gap = 40;
+        visibleCount = 5;
+        bottomPadding = 130;
+        rightPadding = 30;
+        paginationGap = 30;
+    } else if (w >= 1024) {
+        cardWidth = 170;
+        cardHeight = 250;
+        gap = 32;
+        visibleCount = 5;
+        bottomPadding = 120;
+        rightPadding = 24;
+        paginationGap = 28;
+    } else if (w >= 768) {
+        cardWidth = 140;
+        cardHeight = 210;
+        gap = 24;
+        visibleCount = 4;
+        bottomPadding = 110;
+        rightPadding = 24;
+        paginationGap = 24;
+    } else if (w >= 640) {
+        cardWidth = 120;
+        cardHeight = 180;
+        gap = 20;
+        visibleCount = 3;
+        bottomPadding = 100;
+        rightPadding = 20;
+        paginationGap = 20;
+    } else if (w >= 480) {
+        cardWidth = 100;
+        cardHeight = 150;
+        gap = 16;
+        visibleCount = 3;
+        bottomPadding = 90;
+        rightPadding = 16;
+        paginationGap = 18;
+    } else {
+        cardWidth = 90;
+        cardHeight = 135;
+        gap = 14;
+        visibleCount = 2;
+        bottomPadding = 80;
+        rightPadding = 12;
+        paginationGap = 16;
+    }
+
+    const numberSize = 50;
+    const isMobile = w < 768;
+
+    const rowWidth = visibleCount * cardWidth + (visibleCount - 1) * gap;
+    let offsetLeft = w - rightPadding - rowWidth;
+    if (offsetLeft < 12) offsetLeft = 12;
+
+    // On mobile, force cards into the bottom ~38% of viewport so the
+    // text block above stays unobscured even on short screens.
+    const idealTop = isMobile
+        ? Math.max(h * 0.62, h - cardHeight - bottomPadding)
+        : h - cardHeight - bottomPadding;
+    const offsetTop = Math.min(idealTop, h - cardHeight - 60);
+
+    const paginationLeft = offsetLeft;
+    const paginationTop = offsetTop + cardHeight + paginationGap;
+
+    const arrowsBlock = numberSize + 20 + numberSize + 24; // arrow + gap + arrow + gap-to-progress
+    const tail = numberSize + rightPadding;
+    const available = w - paginationLeft - tail - arrowsBlock;
+    const progressBarWidth = Math.min(500, Math.max(60, available));
+
+    return {
+        cardWidth,
+        cardHeight,
+        gap,
+        numberSize,
+        visibleCount,
+        offsetLeft,
+        offsetTop,
+        paginationLeft,
+        paginationTop,
+        progressBarWidth,
+        isMobile,
+    };
+}
+
 export function TimedCards({ items }: Props) {
     const rootRef = useRef<HTMLDivElement>(null);
     const [coverHidden, setCoverHidden] = useState(false);
+
+    // Per-parity slot content + expand state
+    const [contentEven, setContentEven] = useState<Destination>(items[0]);
+    const [contentOdd, setContentOdd] = useState<Destination>(items[0]);
+    const [expandedEven, setExpandedEven] = useState(false);
+    const [expandedOdd, setExpandedOdd] = useState(false);
+    const [overflowEven, setOverflowEven] = useState(false);
+    const [overflowOdd, setOverflowOdd] = useState(false);
+
+    const evenDescRef = useRef<HTMLDivElement>(null);
+    const oddDescRef = useRef<HTMLDivElement>(null);
+
+    // Detect whether desc text overflows the collapsed line-clamp height,
+    // so the toggle button only appears when actually needed.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: contentEven/Odd are intentional re-measure triggers; the measure fn reads them via the DOM.
+    useLayoutEffect(() => {
+        const measure = () => {
+            const evenEl = evenDescRef.current;
+            if (evenEl && !expandedEven) {
+                setOverflowEven(evenEl.scrollHeight > evenEl.clientHeight + 1);
+            }
+            const oddEl = oddDescRef.current;
+            if (oddEl && !expandedOdd) {
+                setOverflowOdd(oddEl.scrollHeight > oddEl.clientHeight + 1);
+            }
+        };
+        measure();
+        window.addEventListener("resize", measure);
+        return () => window.removeEventListener("resize", measure);
+    }, [contentEven, contentOdd, expandedEven, expandedOdd]);
 
     useEffect(() => {
         let cancelled = false;
@@ -21,29 +161,22 @@ export function TimedCards({ items }: Props) {
             const { gsap } = await import("gsap");
             if (cancelled || !rootRef.current) return;
 
-            // Slow every GSAP animation globally, including default-duration tweens
             gsap.globalTimeline.timeScale(1 / SPEED);
 
             const root = rootRef.current;
-            const $ = <T extends Element>(sel: string) =>
-                root.querySelector<T>(sel);
-            const $$ = <T extends Element>(sel: string) =>
-                root.querySelectorAll<T>(sel);
+            const $$ = <T extends Element>(s: string) =>
+                root.querySelectorAll<T>(s);
 
             const data = items;
             const set = gsap.set;
-            let order = [0, 1, 2, 3, 4, 5];
+            const order = [0, 1, 2, 3, 4, 5];
             let detailsEven = true;
-            let offsetTop = 200;
-            let offsetLeft = 700;
-            const cardWidth = 200;
-            const cardHeight = 300;
-            const gap = 40;
-            const numberSize = 50;
+            let cfg = getLayoutConfig(window.innerWidth, window.innerHeight);
             const ease = "sine.inOut";
             let clicks = 0;
             let stopped = false;
             let loopTimeoutId: ReturnType<typeof setTimeout> | undefined;
+            let resizeTimer: ReturnType<typeof setTimeout> | undefined;
 
             const getCard = (i: number) => `#card${i}`;
             const getCardContent = (i: number) => `#card-content-${i}`;
@@ -72,16 +205,16 @@ export function TimedCards({ items }: Props) {
                 const detailsInactive = detailsEven
                     ? "#details-odd"
                     : "#details-even";
-                const { innerHeight: height, innerWidth: width } = window;
-                offsetTop = height - 430;
-                offsetLeft = width - 830;
 
                 set(sel("#pagination"), {
-                    top: offsetTop + 330,
-                    left: offsetLeft,
+                    top: cfg.paginationTop,
+                    left: cfg.paginationLeft,
                     y: 200,
                     opacity: 0,
                     zIndex: 60,
+                });
+                set(sel(".progress-sub-background"), {
+                    width: cfg.progressBarWidth,
                 });
 
                 set(sel(getCard(active)), {
@@ -96,49 +229,56 @@ export function TimedCards({ items }: Props) {
                 set(sel(`${detailsInactive} .text`), { y: 100 });
                 set(sel(`${detailsInactive} .title-1`), { y: 100 });
                 set(sel(`${detailsInactive} .title-2`), { y: 100 });
-                set(sel(`${detailsInactive} .desc`), { y: 50 });
+                set(sel(`${detailsInactive} .desc-wrapper`), { y: 50 });
 
                 set(sel(".progress-sub-foreground"), {
-                    width: 500 * (1 / order.length) * (active + 1),
+                    width:
+                        cfg.progressBarWidth *
+                        (1 / order.length) *
+                        (active + 1),
                 });
 
                 rest.forEach((i, index) => {
                     set(sel(getCard(i)), {
-                        x: offsetLeft + 400 + index * (cardWidth + gap),
-                        y: offsetTop,
-                        width: cardWidth,
-                        height: cardHeight,
+                        x:
+                            cfg.offsetLeft +
+                            400 +
+                            index * (cfg.cardWidth + cfg.gap),
+                        y: cfg.offsetTop,
+                        width: cfg.cardWidth,
+                        height: cfg.cardHeight,
                         zIndex: 30,
                         borderRadius: 10,
                     });
                     set(sel(getCardContent(i)), {
-                        x: offsetLeft + 400 + index * (cardWidth + gap),
+                        x:
+                            cfg.offsetLeft +
+                            400 +
+                            index * (cfg.cardWidth + cfg.gap),
                         zIndex: 40,
-                        y: offsetTop + cardHeight - 100,
+                        y: cfg.offsetTop + cfg.cardHeight - 100,
                     });
-                    set(sel(getSliderItem(i)), { x: (index + 1) * numberSize });
+                    set(sel(getSliderItem(i)), {
+                        x: (index + 1) * cfg.numberSize,
+                    });
                 });
 
                 set(sel(".indicator"), { x: -window.innerWidth });
 
                 const startDelay = 0.6;
 
-                // Cover is now hidden via CSS transition (React state),
-                // so we just kick off the loop after the same total delay
-                // as before (~1s). This decouples first-paint from GSAP's
-                // own animation timing.
                 loopTimeoutId = setTimeout(() => {
                     if (!stopped) loop();
                 }, 1000);
                 rest.forEach((i, index) => {
                     gsap.to(sel(getCard(i)), {
-                        x: offsetLeft + index * (cardWidth + gap),
+                        x: cfg.offsetLeft + index * (cfg.cardWidth + cfg.gap),
                         zIndex: 30,
                         delay: startDelay,
                         ease,
                     });
                     gsap.to(sel(getCardContent(i)), {
-                        x: offsetLeft + index * (cardWidth + gap),
+                        x: cfg.offsetLeft + index * (cfg.cardWidth + cfg.gap),
                         zIndex: 40,
                         delay: startDelay,
                         ease,
@@ -171,14 +311,16 @@ export function TimedCards({ items }: Props) {
                         : "#details-even";
 
                     const head = order[0];
-                    const placeEl = $(`${detailsActive} .place-box .text`);
-                    const t1El = $(`${detailsActive} .title-1`);
-                    const t2El = $(`${detailsActive} .title-2`);
-                    const descEl = $(`${detailsActive} .desc`);
-                    if (placeEl) placeEl.textContent = data[head].place;
-                    if (t1El) t1El.textContent = data[head].title;
-                    if (t2El) t2El.textContent = data[head].title2;
-                    if (descEl) descEl.textContent = data[head].description;
+
+                    // Push new content into the parity slot becoming active
+                    // and reset its expanded state so each rotation starts collapsed.
+                    if (detailsEven) {
+                        setContentEven(data[head]);
+                        setExpandedEven(false);
+                    } else {
+                        setContentOdd(data[head]);
+                        setExpandedOdd(false);
+                    }
 
                     set(sel(detailsActive), { zIndex: 22 });
                     gsap.to(sel(detailsActive), {
@@ -204,7 +346,7 @@ export function TimedCards({ items }: Props) {
                         duration: 0.7,
                         ease,
                     });
-                    gsap.to(sel(`${detailsActive} .desc`), {
+                    gsap.to(sel(`${detailsActive} .desc-wrapper`), {
                         y: 0,
                         delay: 0.3,
                         duration: 0.4,
@@ -221,15 +363,21 @@ export function TimedCards({ items }: Props) {
                     gsap.to(sel(getCard(prv)), { scale: 1.5, ease });
 
                     gsap.to(sel(getCardContent(active)), {
-                        y: offsetTop + cardHeight - 10,
+                        y: cfg.offsetTop + cfg.cardHeight - 10,
                         opacity: 0,
                         duration: 0.3,
                         ease,
                     });
                     gsap.to(sel(getSliderItem(active)), { x: 0, ease });
-                    gsap.to(sel(getSliderItem(prv)), { x: -numberSize, ease });
+                    gsap.to(sel(getSliderItem(prv)), {
+                        x: -cfg.numberSize,
+                        ease,
+                    });
                     gsap.to(sel(".progress-sub-foreground"), {
-                        width: 500 * (1 / order.length) * (active + 1),
+                        width:
+                            cfg.progressBarWidth *
+                            (1 / order.length) *
+                            (active + 1),
                         ease,
                     });
 
@@ -242,12 +390,13 @@ export function TimedCards({ items }: Props) {
                         borderRadius: 0,
                         onComplete: () => {
                             const xNew =
-                                offsetLeft + (rest.length - 1) * (cardWidth + gap);
+                                cfg.offsetLeft +
+                                (rest.length - 1) * (cfg.cardWidth + cfg.gap);
                             set(sel(getCard(prv)), {
                                 x: xNew,
-                                y: offsetTop,
-                                width: cardWidth,
-                                height: cardHeight,
+                                y: cfg.offsetTop,
+                                width: cfg.cardWidth,
+                                height: cfg.cardHeight,
                                 zIndex: 30,
                                 borderRadius: 10,
                                 scale: 1,
@@ -255,19 +404,21 @@ export function TimedCards({ items }: Props) {
 
                             set(sel(getCardContent(prv)), {
                                 x: xNew,
-                                y: offsetTop + cardHeight - 100,
+                                y: cfg.offsetTop + cfg.cardHeight - 100,
                                 opacity: 1,
                                 zIndex: 40,
                             });
                             set(sel(getSliderItem(prv)), {
-                                x: rest.length * numberSize,
+                                x: rest.length * cfg.numberSize,
                             });
 
                             set(sel(detailsInactive), { opacity: 0 });
                             set(sel(`${detailsInactive} .text`), { y: 100 });
                             set(sel(`${detailsInactive} .title-1`), { y: 100 });
                             set(sel(`${detailsInactive} .title-2`), { y: 100 });
-                            set(sel(`${detailsInactive} .desc`), { y: 50 });
+                            set(sel(`${detailsInactive} .desc-wrapper`), {
+                                y: 50,
+                            });
                             clicks -= 1;
                             if (clicks > 0) {
                                 step();
@@ -277,27 +428,29 @@ export function TimedCards({ items }: Props) {
 
                     rest.forEach((i, index) => {
                         if (i !== prv) {
-                            const xNew = offsetLeft + index * (cardWidth + gap);
+                            const xNew =
+                                cfg.offsetLeft +
+                                index * (cfg.cardWidth + cfg.gap);
                             set(sel(getCard(i)), { zIndex: 30 });
                             gsap.to(sel(getCard(i)), {
                                 x: xNew,
-                                y: offsetTop,
-                                width: cardWidth,
-                                height: cardHeight,
+                                y: cfg.offsetTop,
+                                width: cfg.cardWidth,
+                                height: cfg.cardHeight,
                                 ease,
                                 delay: 0.1 * (index + 1),
                             });
 
                             gsap.to(sel(getCardContent(i)), {
                                 x: xNew,
-                                y: offsetTop + cardHeight - 100,
+                                y: cfg.offsetTop + cfg.cardHeight - 100,
                                 opacity: 1,
                                 zIndex: 40,
                                 ease,
                                 delay: 0.1 * (index + 1),
                             });
                             gsap.to(sel(getSliderItem(i)), {
-                                x: (index + 1) * numberSize,
+                                x: (index + 1) * cfg.numberSize,
                                 ease,
                             });
                         }
@@ -320,6 +473,55 @@ export function TimedCards({ items }: Props) {
                 loop();
             }
 
+            // Re-snap static layout to new viewport. We don't kill in-flight
+            // tweens; we just re-set the resting positions so future steps
+            // (and the active card's full-screen size) match the new viewport.
+            const handleResize = () => {
+                if (resizeTimer) clearTimeout(resizeTimer);
+                resizeTimer = setTimeout(() => {
+                    if (stopped) return;
+                    cfg = getLayoutConfig(
+                        window.innerWidth,
+                        window.innerHeight,
+                    );
+                    const [active, ...rest] = order;
+                    set(sel(getCard(active)), {
+                        width: window.innerWidth,
+                        height: window.innerHeight,
+                    });
+                    rest.forEach((i, index) => {
+                        const xNew =
+                            cfg.offsetLeft + index * (cfg.cardWidth + cfg.gap);
+                        set(sel(getCard(i)), {
+                            x: xNew,
+                            y: cfg.offsetTop,
+                            width: cfg.cardWidth,
+                            height: cfg.cardHeight,
+                        });
+                        set(sel(getCardContent(i)), {
+                            x: xNew,
+                            y: cfg.offsetTop + cfg.cardHeight - 100,
+                        });
+                        set(sel(getSliderItem(i)), {
+                            x: (index + 1) * cfg.numberSize,
+                        });
+                    });
+                    set(sel("#pagination"), {
+                        top: cfg.paginationTop,
+                        left: cfg.paginationLeft,
+                    });
+                    set(sel(".progress-sub-background"), {
+                        width: cfg.progressBarWidth,
+                    });
+                    set(sel(".progress-sub-foreground"), {
+                        width:
+                            cfg.progressBarWidth *
+                            (1 / order.length) *
+                            (active + 1),
+                    });
+                }, 200);
+            };
+
             function loadImage(src: string) {
                 return new Promise<HTMLImageElement>((resolve, reject) => {
                     const img = new Image();
@@ -329,14 +531,12 @@ export function TimedCards({ items }: Props) {
                 });
             }
 
-            // Only block on the first (active) image — the others are already
-            // requested via <link rel="preload"> and will arrive in the
-            // background. This makes init() fire as soon as the hero is paintable.
             try {
                 await loadImage(data[0].imageUrl);
                 if (cancelled) return;
-                setCoverHidden(true); // start CSS fade immediately
+                setCoverHidden(true);
                 init();
+                window.addEventListener("resize", handleResize);
                 for (let i = 1; i < data.length; i++) {
                     loadImage(data[i].imageUrl).catch(() => {});
                 }
@@ -345,12 +545,15 @@ export function TimedCards({ items }: Props) {
                 if (!cancelled) {
                     setCoverHidden(true);
                     init();
+                    window.addEventListener("resize", handleResize);
                 }
             }
 
             cleanup = () => {
                 stopped = true;
                 if (loopTimeoutId) clearTimeout(loopTimeoutId);
+                if (resizeTimer) clearTimeout(resizeTimer);
+                window.removeEventListener("resize", handleResize);
                 gsap.killTweensOf($$("*"));
                 gsap.globalTimeline.timeScale(1);
             };
@@ -389,24 +592,63 @@ export function TimedCards({ items }: Props) {
                 ))}
             </div>
 
-            {(["even", "odd"] as const).map((parity) => (
-                <div
-                    key={parity}
-                    className="details"
-                    id={`details-${parity}`}
-                >
-                    <div className="place-box">
-                        <div className="text">{items[0].place}</div>
-                    </div>
-                    <div className="title-box-1">
-                        <div className="title-1">{items[0].title}</div>
-                    </div>
-                    <div className="title-box-2">
-                        <div className="title-2">{items[0].title2}</div>
-                    </div>
-                    <div className="desc">{items[0].description}</div>
+            <div className="details" id="details-even">
+                <div className="place-box">
+                    <div className="text">{contentEven.place}</div>
                 </div>
-            ))}
+                <div className="title-box-1">
+                    <div className="title-1">{contentEven.title}</div>
+                </div>
+                <div className="title-box-2">
+                    <div className="title-2">{contentEven.title2}</div>
+                </div>
+                <div className="desc-wrapper">
+                    <div
+                        ref={evenDescRef}
+                        className={`desc ${expandedEven ? "is-expanded" : "is-collapsed"}`}
+                    >
+                        {contentEven.description}
+                    </div>
+                    {overflowEven && (
+                        <button
+                            type="button"
+                            className="desc-toggle"
+                            onClick={() => setExpandedEven((v) => !v)}
+                        >
+                            {expandedEven ? "收起 ▴" : "展开 ▾"}
+                        </button>
+                    )}
+                </div>
+            </div>
+
+            <div className="details" id="details-odd">
+                <div className="place-box">
+                    <div className="text">{contentOdd.place}</div>
+                </div>
+                <div className="title-box-1">
+                    <div className="title-1">{contentOdd.title}</div>
+                </div>
+                <div className="title-box-2">
+                    <div className="title-2">{contentOdd.title2}</div>
+                </div>
+                <div className="desc-wrapper">
+                    <div
+                        ref={oddDescRef}
+                        className={`desc ${expandedOdd ? "is-expanded" : "is-collapsed"}`}
+                    >
+                        {contentOdd.description}
+                    </div>
+                    {overflowOdd && (
+                        <button
+                            type="button"
+                            className="desc-toggle"
+                            onClick={() => setExpandedOdd((v) => !v)}
+                        >
+                            {expandedOdd ? "收起 ▴" : "展开 ▾"}
+                        </button>
+                    )}
+                </div>
+            </div>
 
             <div className="pagination" id="pagination">
                 <div className="arrow arrow-left">
