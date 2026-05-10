@@ -1,0 +1,31 @@
+/**
+ * Standalone cron worker — fetches one fresh photo per destination every 4h
+ * from Unsplash, stores into the same D1 + R2 used by the main Next.js worker.
+ */
+{
+    "$schema": "node_modules/wrangler/config-schema.json",
+    "name": "seeworld-cron",
+    "main": "cron-worker/src/index.ts",
+    "compatibility_date": "2025-03-01",
+    "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+    "observability": {
+        "enabled": true
+    },
+    "triggers": {
+        "crons": ["0 */4 * * *"]
+    },
+    "d1_databases": [
+        {
+            "binding": "DB",
+            "database_name": "seeworld",
+            "database_id": "5453de1c-67ec-4009-aee7-bc02512226a2",
+            "migrations_dir": "./src/drizzle"
+        }
+    ],
+    "r2_buckets": [
+        {
+            "bucket_name": "seeworld-images",
+            "binding": "IMAGES"
+        }
+    ]
+}
